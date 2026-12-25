@@ -55,13 +55,17 @@ fn find_bridge_exe(custom_path: Option<&str>) -> Option<PathBuf> {
             }
         }
     }
-    let dev_release = PathBuf::from("fan-bridge/bin/Release/net10.0-windows/fan-bridge.exe");
-    if dev_release.exists() {
-        return Some(dev_release);
-    }
-    let dev_debug = PathBuf::from("fan-bridge/bin/Debug/net10.0-windows/fan-bridge.exe");
-    if dev_debug.exists() {
-        return Some(dev_debug);
+    let candidates = [
+        "fan-bridge/bin/Release/net10.0-windows/win-x64/publish/fan-bridge.exe",
+        "fan-bridge/bin/Release/net10.0-windows/win-x64/fan-bridge.exe",
+        "fan-bridge/bin/Release/net10.0-windows/fan-bridge.exe",
+        "fan-bridge/bin/Debug/net10.0-windows/fan-bridge.exe",
+    ];
+    for c in candidates {
+        let p = PathBuf::from(c);
+        if p.exists() {
+            return Some(p);
+        }
     }
     None
 }

@@ -17,6 +17,8 @@ use tray_icon::menu::{
     CheckMenuItem, Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem, Submenu,
 };
 use tray_icon::{Icon, TrayIconBuilder};
+use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, HANDLE};
+use windows_sys::Win32::System::Threading::CreateMutexW;
 use windows_sys::Win32::UI::Controls::Dialogs::{
     ChooseColorW, GetOpenFileNameW, CC_ANYCOLOR, CC_FULLOPEN, CC_RGBINIT, CHOOSECOLORW,
     OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR, OFN_PATHMUSTEXIST, OPENFILENAMEW,
@@ -330,7 +332,37 @@ fn pick_fan_bridge_exe() -> Option<String> {
     }
 }
 
+struct SingleInstanceGuard(HANDLE);
+
+impl Drop for SingleInstanceGuard {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            unsafe { CloseHandle(self.0) };
+        }
+    }
+}
+
+fn acquire_single_instance() -> Option<SingleInstanceGuard> {
+    let name: Vec<u16> = "Local\\GigabyteRgbTraySingleInstance\0".encode_utf16().collect();
+    unsafe {
+        let handle = CreateMutexW(std::ptr::null(), 1, name.as_ptr());
+        if handle.is_null() {
+            return None;
+        }
+        if GetLastError() == ERROR_ALREADY_EXISTS {
+            CloseHandle(handle);
+            return None;
+        }
+        Some(SingleInstanceGuard(handle))
+    }
+}
+
 fn main() {
+    let Some(_instance_guard) = acquire_single_instance() else {
+        eprintln!("[App] Another instance of gigabyte-rgb-tray is already running.");
+        return;
+    };
+
     let mut cfg = AppConfig::load();
     let (rgb_tx, backend_name) = spawn_rgb_worker(cfg.clone());
     let (fan_tx, fan_telemetry) = spawn_fan_worker(
@@ -398,6 +430,14 @@ fn main() {
     );
     let dynamic_lighting_id: MenuId = dynamic_lighting_item.id().clone();
     let _ = menu.append(&dynamic_lighting_item);
+
+    let open_config_item = MenuItem::new("打开配置文件 (config.json)", true, None);
+    let open_config_id: MenuId = open_config_item.id().clone();
+    let _ = menu.append(&open_config_item);
+
+    let open_config_dir_item = MenuItem::new("打开配置目录 (AppData)", true, None);
+    let open_config_dir_id: MenuId = open_config_dir_item.id().clone();
+    let _ = menu.append(&open_config_dir_item);
 
     let autostart_item = CheckMenuItem::new(
         "开机自启动 (Launch at Startup)",
@@ -485,6 +525,29 @@ fn main() {
                 let _ = fan_tx.send(FanCommand::Shutdown);
                 unsafe { PostQuitMessage(0) };
                 break;
+            }
+            if event.id == open_config_id {
+                let path = AppConfig::config_path();
+                if !path.exists() {
+                    cfg.save();
+                }
+                use std::os::windows::process::CommandExt;
+                let _ = std::process::Command::new("cmd")
+                    .args(["/C", "start", ""])
+                    .arg(&path)
+                    .creation_flags(0x08000000)
+                    .spawn();
+                continue;
+            }
+            if event.id == open_config_dir_id {
+                let path = AppConfig::config_path();
+                if !path.exists() {
+                    cfg.save();
+                }
+                if let Some(dir) = path.parent() {
+                    let _ = std::process::Command::new("explorer").arg(dir).spawn();
+                }
+                continue;
             }
             if event.id == dynamic_lighting_id {
                 let target = !dynamic_lighting::is_enabled();

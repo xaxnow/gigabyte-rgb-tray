@@ -187,7 +187,7 @@ pub const COLOR_PRESETS: &[(&str, RgbColor)] = &[
 ];
 
 impl AppConfig {
-    fn config_path() -> PathBuf {
+    pub fn config_path() -> PathBuf {
         let base = std::env::var_os("APPDATA")
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("."));

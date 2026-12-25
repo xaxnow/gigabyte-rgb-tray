@@ -56,7 +56,7 @@ try
             {
                 foreach (var s in hw.Sensors)
                 {
-                    if (s.SensorType == SensorType.Temperature && s.Value.HasValue)
+                    if (s.SensorType == SensorType.Temperature && s.Value.HasValue && s.Value.Value > 0.1f)
                     {
                         if (hw.HardwareType == HardwareType.Cpu &&
                             (cpuTemp == null || s.Name.Contains("Package", StringComparison.OrdinalIgnoreCase) || s.Name.Contains("Tctl", StringComparison.OrdinalIgnoreCase)))
