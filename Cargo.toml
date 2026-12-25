@@ -1,0 +1,31 @@
+[package]
+name = "gigabyte-rgb-tray"
+version = "0.1.0"
+edition = "2021"
+description = "Lightweight Windows system tray RGB controller for Gigabyte motherboards (alternative to GCC RGB)"
+
+[dependencies]
+# System tray icon & native context menu
+tray-icon = "0.19"
+# Global keyboard shortcuts
+global-hotkey = "0.6"
+# Direct USB HID communication (for Gigabyte IT8297 / IT5701 / IT5702)
+hidapi = "2.6"
+# Windows WASAPI loopback audio capture for Music Reactive mode
+cpal = "0.15"
+# Configuration persistence
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+# Win32 message loop & icon/app utilities
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_System_Registry",
+    "Win32_UI_Controls_Dialogs",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true

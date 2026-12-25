@@ -1,0 +1,20 @@
+# Rust build output
+/target/
+
+# .NET build & publish output
+/fan-bridge/bin/
+/fan-bridge/obj/
+
+# Local captures / temporary debug files
+wave.txt
+*.pcap
+*.pcapng
+*.pdb
+*.log
+
+# IDE / OS
+.vscode/
+.vs/
+.idea/
+Thumbs.db
+Desktop.ini
