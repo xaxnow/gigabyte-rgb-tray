@@ -1,5 +1,20 @@
+using System.Diagnostics;
 using System.Text.Json;
 using LibreHardwareMonitor.Hardware;
+
+// Ensure the PawnIO kernel driver (StartMode = Manual) is running before opening hardware sensors.
+try
+{
+    using var sc = Process.Start(new ProcessStartInfo("sc.exe", "start PawnIO")
+    {
+        UseShellExecute = false,
+        CreateNoWindow = true,
+        RedirectStandardOutput = true,
+        RedirectStandardError = true,
+    });
+    sc?.WaitForExit(3000);
+}
+catch { }
 
 var computer = new Computer
 {

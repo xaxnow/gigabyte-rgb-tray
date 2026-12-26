@@ -6,6 +6,26 @@ use crate::rgb::{LightingMode, RgbColor};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
+pub enum IconTheme {
+    Auto,
+    White,
+    Black,
+}
+
+impl IconTheme {
+    pub const ALL: &'static [IconTheme] = &[IconTheme::Auto, IconTheme::White, IconTheme::Black];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            IconTheme::Auto => "跟随系统 (Auto: 夜间用白 / 日间用黑)",
+            IconTheme::White => "白色背景 (White)",
+            IconTheme::Black => "黑色背景 (Black)",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum BackendKind {
     Auto,
     Hid,
@@ -152,6 +172,7 @@ pub struct AppConfig {
     pub fan_profile: FanProfile,
     pub fan_curves: FanCurves,
     pub fan_bridge_path: Option<String>,
+    pub icon_theme: IconTheme,
 }
 
 impl Default for AppConfig {
@@ -172,6 +193,7 @@ impl Default for AppConfig {
             fan_profile: FanProfile::BiosDefault,
             fan_curves: FanCurves::default(),
             fan_bridge_path: None,
+            icon_theme: IconTheme::Auto,
         }
     }
 }

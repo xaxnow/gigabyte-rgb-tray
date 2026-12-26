@@ -28,7 +28,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 
 use audio::AudioMonitor;
-use config::{AppConfig, BackendKind, FanProfile, COLOR_PRESETS};
+use config::{AppConfig, BackendKind, FanProfile, IconTheme, COLOR_PRESETS};
 use fan::{spawn_fan_worker, FanCommand};
 use rgb::gigabyte_hid::GigabyteHidBackend;
 use rgb::openrgb::OpenRgbBackend;
@@ -256,31 +256,20 @@ fn spawn_rgb_worker(initial_cfg: AppConfig) -> (Sender<RgbCommand>, String) {
     (tx, backend_name)
 }
 
-/// Generates a 16x16 RGBA rainbow ring tray icon in memory.
-fn build_tray_icon() -> Icon {
-    const SIZE: u32 = 16;
-    let mut rgba = vec![0u8; (SIZE * SIZE * 4) as usize];
-    let center = (SIZE as f32 - 1.0) / 2.0;
-
-    for y in 0..SIZE {
-        for x in 0..SIZE {
-            let dx = x as f32 - center;
-            let dy = y as f32 - center;
-            let dist = (dx * dx + dy * dy).sqrt();
-            let idx = ((y * SIZE + x) * 4) as usize;
-
-            if (2.5..=7.5).contains(&dist) {
-                let angle = dy.atan2(dx).to_degrees() + 180.0;
-                let c = hsv_to_rgb(angle, 1.0, 1.0);
-                rgba[idx] = c.r;
-                rgba[idx + 1] = c.g;
-                rgba[idx + 2] = c.b;
-                rgba[idx + 3] = 255;
-            }
-        }
-    }
-
-    Icon::from_rgba(rgba, SIZE, SIZE).expect("valid RGBA icon")
+/// Loads the embedded 32x32 RGBA tray icon (white background for Dark Mode, black background for Light Mode).
+fn build_tray_icon(theme: IconTheme) -> (Icon, bool) {
+    const SIZE: u32 = 32;
+    let use_white = match theme {
+        IconTheme::Auto => dynamic_lighting::is_system_dark_mode(),
+        IconTheme::White => true,
+        IconTheme::Black => false,
+    };
+    let rgba = if use_white {
+        include_bytes!("../assets/tray_icon.rgba").to_vec()
+    } else {
+        include_bytes!("../assets/tray_icon_dark.rgba").to_vec()
+    };
+    (Icon::from_rgba(rgba, SIZE, SIZE).expect("valid RGBA icon"), use_white)
 }
 
 /// Opens the native Windows Color Picker dialog and returns the chosen RgbColor.
@@ -422,6 +411,15 @@ fn main() {
     let _ = menu.append(&hotkey_hint);
     let _ = menu.append(&PredefinedMenuItem::separator());
 
+    let icon_theme_submenu = Submenu::new("托盘图标 (Tray Icon)", true);
+    let mut icon_theme_items: Vec<(IconTheme, CheckMenuItem)> = Vec::new();
+    for &t in IconTheme::ALL {
+        let item = CheckMenuItem::new(t.label(), true, cfg.icon_theme == t, None);
+        let _ = icon_theme_submenu.append(&item);
+        icon_theme_items.push((t, item));
+    }
+    let _ = menu.append(&icon_theme_submenu);
+
     let dynamic_lighting_item = CheckMenuItem::new(
         "Windows 动态光效 (Dynamic Lighting)",
         true,
@@ -452,10 +450,11 @@ fn main() {
     let quit_id: MenuId = quit_item.id().clone();
     let _ = menu.append(&quit_item);
 
+    let (initial_icon, mut current_icon_white) = build_tray_icon(cfg.icon_theme);
     let tray_icon = TrayIconBuilder::new()
         .with_menu(Box::new(menu))
         .with_tooltip(format!("Gigabyte RGB Tray - {}", cfg.mode.label()))
-        .with_icon(build_tray_icon())
+        .with_icon(initial_icon)
         .build()
         .expect("Failed to create tray icon");
 
@@ -573,6 +572,20 @@ fn main() {
                 }
                 continue;
             }
+            if let Some(&(t, _)) = icon_theme_items
+                .iter()
+                .find(|(_, item)| *item.id() == event.id)
+            {
+                cfg.icon_theme = t;
+                cfg.save();
+                for (theme, item) in &icon_theme_items {
+                    item.set_checked(*theme == t);
+                }
+                let (icon, is_white) = build_tray_icon(cfg.icon_theme);
+                let _ = tray_icon.set_icon(Some(icon));
+                current_icon_white = is_white;
+                continue;
+            }
             if let Some(&(m, _)) = mode_items.iter().find(|(_, item)| *item.id() == event.id) {
                 apply_and_sync(&mut cfg, m);
             } else if let Some(&(p, _)) = fan_items.iter().find(|(_, item)| *item.id() == event.id) {
@@ -641,6 +654,14 @@ fn main() {
 
         if last_tooltip_update.elapsed() >= Duration::from_secs(2) {
             last_tooltip_update = Instant::now();
+            if cfg.icon_theme == IconTheme::Auto {
+                let want_white = dynamic_lighting::is_system_dark_mode();
+                if want_white != current_icon_white {
+                    let (icon, is_white) = build_tray_icon(cfg.icon_theme);
+                    let _ = tray_icon.set_icon(Some(icon));
+                    current_icon_white = is_white;
+                }
+            }
             if let Ok(t) = fan_telemetry.lock() {
                 if t.bridge_ready {
                     let cpu = t.cpu_temp.map_or("--".to_string(), |v| format!("{v:.0}°C"));

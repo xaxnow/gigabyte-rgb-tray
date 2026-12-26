@@ -10,9 +10,37 @@ use windows_sys::Win32::System::Registry::{
 
 const LIGHTING_SUBKEY: &str = "Software\\Microsoft\\Lighting";
 const VALUE_NAME: &str = "AmbientLightingEnabled";
+const PERSONALIZE_SUBKEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
+const SYSTEM_LIGHT_VALUE: &str = "SystemUsesLightTheme";
 
 fn to_wide_null(s: &str) -> Vec<u16> {
     OsStr::new(s).encode_wide().chain(Some(0)).collect()
+}
+
+pub fn is_system_dark_mode() -> bool {
+    let subkey = to_wide_null(PERSONALIZE_SUBKEY);
+    let name = to_wide_null(SYSTEM_LIGHT_VALUE);
+    let mut hkey: HKEY = ptr::null_mut();
+
+    unsafe {
+        if RegOpenKeyExW(HKEY_CURRENT_USER, subkey.as_ptr(), 0, KEY_READ, &mut hkey)
+            != ERROR_SUCCESS
+        {
+            return false;
+        }
+        let mut value: u32 = 1;
+        let mut data_len: u32 = std::mem::size_of::<u32>() as u32;
+        let status = RegQueryValueExW(
+            hkey,
+            name.as_ptr(),
+            ptr::null_mut(),
+            ptr::null_mut(),
+            &mut value as *mut u32 as *mut u8,
+            &mut data_len,
+        );
+        RegCloseKey(hkey);
+        status == ERROR_SUCCESS && value == 0
+    }
 }
 
 pub fn is_enabled() -> bool {
