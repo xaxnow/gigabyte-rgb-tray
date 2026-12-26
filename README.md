@@ -1,6 +1,14 @@
-# Gigabyte RGB Tray
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/icon-light.png" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/icon-dark.png" />
+    <img src="assets/icon-light.png" alt="Gigabyte RGB Tray Icon" width="128" />
+  </picture>
+</p>
 
-> 托盘或快捷键快速设置技嘉主板相关的灯光效果和风扇设置
+<h1 align="center">Gigabyte RGB Tray</h1>
+
+<p align="center">托盘或快捷键快速设置技嘉主板相关的灯光效果和风扇设置</p>
 
 基于 **Rust** 编写的超轻量级 Windows 状态栏常驻工具，用于替代臃肿的 **Gigabyte Control Center (GCC)** 中的 RGB Fusion 与风扇控制模块。
 
