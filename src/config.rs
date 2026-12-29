@@ -182,7 +182,7 @@ impl Default for AppConfig {
             openrgb_addr: "127.0.0.1:6742".to_string(),
             mode: LightingMode::Static,
             last_on_mode: LightingMode::Static,
-            color: RgbColor::new(0, 168, 255),
+            color: RgbColor::new(0, 0, 255),
             color_hex: None,
             color_preset_index: 0,
             brightness: 255,
@@ -199,13 +199,13 @@ impl Default for AppConfig {
 }
 
 pub const COLOR_PRESETS: &[(&str, RgbColor)] = &[
-    ("冰川蓝 (Ice Blue)", RgbColor { r: 0, g: 140, b: 255 }),
+    ("冰川蓝 (Blue)", RgbColor { r: 0, g: 0, b: 255 }),
     ("烈焰红 (Red)", RgbColor { r: 255, g: 0, b: 0 }),
     ("翡翠绿 (Green)", RgbColor { r: 0, g: 255, b: 0 }),
     ("赛博紫 (Purple)", RgbColor { r: 160, g: 0, b: 255 }),
     ("琥珀橙 (Orange)", RgbColor { r: 255, g: 80, b: 0 }),
     ("纯净白 (White)", RgbColor { r: 255, g: 255, b: 255 }),
-    ("樱花粉 (Pink)", RgbColor { r: 255, g: 20, b: 140 }),
+    ("樱花粉 (Pink)", RgbColor { r: 255, g: 0, b: 120 }),
 ];
 
 impl AppConfig {

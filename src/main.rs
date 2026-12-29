@@ -41,6 +41,7 @@ enum RgbCommand {
         brightness: u8,
         speed: u8,
     },
+    Reconnect,
     Shutdown,
 }
 
@@ -77,6 +78,7 @@ fn create_backend(cfg: &AppConfig) -> Box<dyn RgbBackend> {
 fn spawn_rgb_worker(initial_cfg: AppConfig) -> (Sender<RgbCommand>, String) {
     let mut backend = create_backend(&initial_cfg);
     let backend_name = backend.name().to_string();
+    let cfg_for_reconnect = initial_cfg.clone();
     let (tx, rx) = mpsc::channel::<RgbCommand>();
 
     thread::spawn(move || {
@@ -111,8 +113,40 @@ fn spawn_rgb_worker(initial_cfg: AppConfig) -> (Sender<RgbCommand>, String) {
         let mut avg_energy: f32 = 0.0;
         let mut dflash_step: usize = 0;
         let mut dflash_last = Instant::now();
+        let mut last_wall = std::time::SystemTime::now();
+        let mut need_reconnect = false;
 
         loop {
+            if let Ok(elapsed) = last_wall.elapsed() {
+                if elapsed >= Duration::from_secs(4) {
+                    // System likely woke from sleep/hibernate; wait for USB HID to re-enumerate
+                    need_reconnect = true;
+                }
+            }
+            last_wall = std::time::SystemTime::now();
+
+            if need_reconnect {
+                need_reconnect = false;
+                thread::sleep(Duration::from_millis(1200));
+                backend = create_backend(&cfg_for_reconnect);
+                let eff_b = if matches!(
+                    mode,
+                    LightingMode::MusicReactive | LightingMode::MusicReactiveRainbow
+                ) {
+                    brightness
+                } else {
+                    255
+                };
+                let _ = backend.apply_mode(mode, color, eff_b, speed);
+                if matches!(
+                    mode,
+                    LightingMode::MusicReactive | LightingMode::MusicReactiveRainbow
+                ) {
+                    audio_monitor = Some(AudioMonitor::start());
+                }
+                last_wall = std::time::SystemTime::now();
+            }
+
             let timeout = match mode {
                 LightingMode::MusicReactive
                 | LightingMode::MusicReactiveRainbow
@@ -173,6 +207,9 @@ fn spawn_rgb_worker(initial_cfg: AppConfig) -> (Sender<RgbCommand>, String) {
                             eprintln!("[RGB] apply_mode error: {e}");
                         }
                     }
+                    RgbCommand::Reconnect => {
+                        need_reconnect = true;
+                    }
                     RgbCommand::Shutdown => break,
                 }
             }
@@ -187,7 +224,12 @@ fn spawn_rgb_worker(initial_cfg: AppConfig) -> (Sender<RgbCommand>, String) {
                     let led_hue = (hue + (i as f32) * (360.0 / 12.0)) % 360.0;
                     leds.push(hsv_to_rgb(led_hue, 1.0, 1.0));
                 }
-                let _ = backend.set_per_led_colors(&leds, RgbColor::new(255, 255, 255));
+                if backend
+                    .set_per_led_colors(&leds, RgbColor::new(255, 255, 255))
+                    .is_err()
+                {
+                    need_reconnect = true;
+                }
             }
 
             if mode == LightingMode::DoubleFlash {
@@ -243,11 +285,15 @@ fn spawn_rgb_worker(initial_cfg: AppConfig) -> (Sender<RgbCommand>, String) {
                         leds.push(hsv_to_rgb(led_hue, 1.0, val));
                     }
                     let fallback = hsv_to_rgb(hue, 1.0, val);
-                    let _ = backend.set_per_led_colors(&leds, fallback);
+                    if backend.set_per_led_colors(&leds, fallback).is_err() {
+                        need_reconnect = true;
+                    }
                 } else {
                     let c = hsv_to_rgb(hue, 1.0, val);
                     let leds = [c; WAVE_LEDS];
-                    let _ = backend.set_per_led_colors(&leds, c);
+                    if backend.set_per_led_colors(&leds, c).is_err() {
+                        need_reconnect = true;
+                    }
                 }
             }
         }
@@ -514,6 +560,7 @@ fn main() {
     let menu_rx = MenuEvent::receiver();
     let hk_rx = GlobalHotKeyEvent::receiver();
     let mut last_tooltip_update = Instant::now();
+    let mut last_main_wall = std::time::SystemTime::now();
 
     let mut msg: MSG = unsafe { std::mem::zeroed() };
     loop {
@@ -654,6 +701,13 @@ fn main() {
 
         if last_tooltip_update.elapsed() >= Duration::from_secs(2) {
             last_tooltip_update = Instant::now();
+            if let Ok(elapsed) = last_main_wall.elapsed() {
+                if elapsed >= Duration::from_secs(8) {
+                    // Main loop detected wake from sleep/hibernate -> force RGB HID reconnect & re-init
+                    let _ = rgb_tx.send(RgbCommand::Reconnect);
+                }
+            }
+            last_main_wall = std::time::SystemTime::now();
             if cfg.icon_theme == IconTheme::Auto {
                 let want_white = dynamic_lighting::is_system_dark_mode();
                 if want_white != current_icon_white {
